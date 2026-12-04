@@ -557,8 +557,9 @@ function contractFin(c) {
 function alertList() {
   const days = +S().alertDays || 30, L = [];
   const chk = (date, what, who, ent, id) => { if (!date) return; const d = diffDays(date); if (d == null || d > days) return; L.push({ d, date, what, who, ent, id, level: d < 0 ? 'bad' : d <= 7 ? 'warn' : 'soon' }); };
-  DB.vehicles.filter(v => v.status !== 'غیرفعال').forEach(v => { chk(v.insuranceDate, 'بیمهٔ خودرو', toFa(v.plate), 'vehicles', v.id); chk(v.inspectionDate, 'معاینهٔ فنی خودرو', toFa(v.plate), 'vehicles', v.id); });
+  DB.vehicles.filter(v => v.status !== 'غیرفعال').forEach(v => { chk(v.insuranceDate, 'بیمهٔ خودرو', toFa(v.plate), 'vehicles', v.id); chk(v.inspectionDate, 'معاینهٔ فنی خودرو', toFa(v.plate), 'vehicles', v.id); chk(v.trackingExpiry, 'دیپگیری خودرو', toFa(v.plate), 'vehicles', v.id); chk(v.activityExpiry, 'مجوز فعالیت خودرو', toFa(v.plate), 'vehicles', v.id); });
   DB.drivers.filter(d => d.status !== 'قطع همکاری').forEach(d => chk(d.licenseExpiry, 'گواهینامهٔ راننده', d.name, 'drivers', d.id));
+  DB.drivers.filter(d => d.status !== 'قطع همکاری').forEach(d => { chk(d.warehouseCardExpiry, 'کارت ورود به انبار راننده', d.name, 'drivers', d.id); chk(d.safetyCardExpiry, 'کارت ایمنی راننده', d.name, 'drivers', d.id); chk(d.healthCardExpiry, 'کارت سلامت راننده', d.name, 'drivers', d.id); });
   DB.contracts.filter(c => c.status === 'فعال').forEach(c => chk(c.endDate, 'پایان قرارداد', toFa(c.number), 'contracts', c.id));
   DB.documents.forEach(x => chk(x.expiry, 'انقضای سند', x.title, 'documents', x.id));
   return L.sort((a, b) => a.d - b.d);
@@ -587,10 +588,10 @@ ENT.vehicles = {
   fields: [F('plate', 'شمارهٔ پلاک', 'text', { req: 1, hint: 'نمونه: ۱۲ ب ۳۴۵ ایران ۷۸' }), F('type', 'نوع خودرو', 'select', { req: 1, opts: ['تانکر ده‌چرخ', 'تانکر شش‌چرخ', 'کشنده تانکردار', 'کشنده با نیمه‌یدک تانکر', 'سایر'] }),
     F('chassis', 'شمارهٔ شاسی'), F('engine', 'شمارهٔ موتور'), F('capacity', 'ظرفیت تانکر (لیتر)', 'num', { min: 1 }), F('owner', 'نام مالک'),
     F('driverId', 'راننده مربوطه', 'ref', { ref: 'drivers' }), F('status', 'وضعیت فعالیت', 'select', { req: 1, opts: ['فعال', 'در تعمیر', 'غیرفعال'] }),
-    F('insuranceDate', 'تاریخ پایان بیمه', 'date'), F('inspectionDate', 'تاریخ پایان معاینهٔ فنی', 'date'), F('notes', 'توضیحات', 'area', { w: 'full' })],
+    F('insuranceDate', 'تاریخ پایان بیمه', 'date'), F('inspectionDate', 'تاریخ پایان معاینهٔ فنی', 'date'), F('trackingExpiry', 'تاریخ انقضای دیپگیری', 'date'), F('activityExpiry', 'تاریخ انقضای فعالیت', 'date'), F('notes', 'توضیحات', 'area', { w: 'full' })],
   defaults: () => ({ status: 'فعال' }),
   cols: [col('شمارهٔ پلاک', r => r.plate, { h: r => '<b>' + toFa(esc(r.plate)) + '</b>' + sampleTag(r) }), col('نوع', r => r.type), col('ظرفیت (لیتر)', r => num(r.capacity), { h: r => fnum(r.capacity), cls: 'n' }), col('مالک', r => r.owner),
-    col('راننده', r => drvName(r.driverId)), col('بیمه تا', r => r.insuranceDate, { h: r => dateCell(r.insuranceDate) }), col('معاینه فنی تا', r => r.inspectionDate, { h: r => dateCell(r.inspectionDate) }),
+    col('راننده', r => drvName(r.driverId)), col('بیمه تا', r => r.insuranceDate, { h: r => dateCell(r.insuranceDate) }), col('معاینه فنی تا', r => r.inspectionDate, { h: r => dateCell(r.inspectionDate) }), col('دیپگیری تا', r => r.trackingExpiry, { h: r => dateCell(r.trackingExpiry) }), col('فعالیت تا', r => r.activityExpiry, { h: r => dateCell(r.activityExpiry) }),
     col('وضعیت', r => r.status, { h: r => badge(r.status) })],
   extraSearch: r => (r.chassis || '') + ' ' + (r.engine || ''),
   stats: rows => [{ l: 'تعداد خودروها', v: fnum(rows.length) }, { l: 'فعال', v: fnum(rows.filter(r => r.status === 'فعال').length), tone: 'good' }, { l: 'در تعمیر / غیرفعال', v: fnum(rows.filter(r => r.status !== 'فعال').length), tone: 'warn' }, { l: 'مجموع ظرفیت (لیتر)', v: fnum(sum(rows, r => num(r.capacity))) }],
@@ -600,12 +601,12 @@ ENT.drivers = {
   title: 'پرونده رانندگان', sub: 'پروندهٔ مستقل برای هر راننده', single: 'راننده', icon: 'users', add: 'افزودن راننده', label: r => r.name,
   unique: [['nationalId', 'کد ملی'], ['licenseNo', 'شمارهٔ گواهینامه']], statuses: ['همکاری فعال', 'تعلیق', 'مرخصی', 'قطع همکاری'],
   fields: [F('name', 'نام و نام خانوادگی', 'text', { req: 1 }), F('phone', 'شمارهٔ تماس', 'tel', { pattern: /^\d{8,12}$/, patMsg: 'شمارهٔ تماس باید فقط عدد و ۸ تا ۱۲ رقم باشد' }),
-    F('nationalId', 'کد ملی', 'tel', { pattern: /^\d{10}$/, patMsg: 'کد ملی باید ۱۰ رقم باشد' }), F('licenseNo', 'شمارهٔ گواهینامه'), F('licenseExpiry', 'تاریخ اعتبار گواهینامه', 'date'),
+    F('nationalId', 'کد ملی', 'tel', { pattern: /^\d{10}$/, patMsg: 'کد ملی باید ۱۰ رقم باشد' }), F('licenseNo', 'شمارهٔ گواهینامه'), F('licenseExpiry', 'تاریخ اعتبار گواهینامه', 'date'), F('warehouseCardExpiry', 'تاریخ انقضای کارت ورود به انبار', 'date'), F('safetyCardExpiry', 'تاریخ انقضای کارت ایمنی', 'date'), F('healthCardExpiry', 'تاریخ انقضای کارت سلامت', 'date'),
     F('vehicleId', 'شمارهٔ پلاک خودرو', 'ref', { ref: 'vehicles' }), F('status', 'وضعیت همکاری', 'select', { req: 1, opts: ['همکاری فعال', 'تعلیق', 'مرخصی', 'قطع همکاری'] }), F('notes', 'توضیحات', 'area', { w: 'full' })],
   defaults: () => ({ status: 'همکاری فعال' }),
   cols: [col('نام و نام خانوادگی', r => r.name, { h: r => '<b>' + esc(r.name) + '</b>' + sampleTag(r) }), col('شمارهٔ تماس', r => r.phone), col('کد ملی', r => r.nationalId), col('گواهینامه', r => r.licenseNo),
-    col('اعتبار گواهینامه', r => r.licenseExpiry, { h: r => dateCell(r.licenseExpiry) }), col('خودرو', r => vehPlate(r.vehicleId).replace(/<[^>]+>/g, '')), col('وضعیت', r => r.status, { h: r => badge(r.status) })],
-  stats: rows => [{ l: 'تعداد رانندگان', v: fnum(rows.length) }, { l: 'همکاری فعال', v: fnum(rows.filter(r => r.status === 'همکاری فعال').length), tone: 'good' }, { l: 'گواهینامهٔ رو به انقضا', v: fnum(rows.filter(r => r.licenseExpiry && diffDays(r.licenseExpiry) <= (+S().alertDays || 30)).length), tone: 'warn' }],
+    col('اعتبار گواهینامه', r => r.licenseExpiry, { h: r => dateCell(r.licenseExpiry) }), col('کارت انبار', r => r.warehouseCardExpiry, { h: r => dateCell(r.warehouseCardExpiry) }), col('کارت ایمنی', r => r.safetyCardExpiry, { h: r => dateCell(r.safetyCardExpiry) }), col('کارت سلامت', r => r.healthCardExpiry, { h: r => dateCell(r.healthCardExpiry) }), col('خودرو', r => vehPlate(r.vehicleId).replace(/<[^>]+>/g, '')), col('وضعیت', r => r.status, { h: r => badge(r.status) })],
+  stats: rows => [{ l: 'تعداد رانندگان', v: fnum(rows.length) }, { l: 'همکاری فعال', v: fnum(rows.filter(r => r.status === 'همکاری فعال').length), tone: 'good' }, { l: 'گواهینامهٔ رو به انقضا', v: fnum(rows.filter(r => r.licenseExpiry && diffDays(r.licenseExpiry) <= (+S().alertDays || 30)).length), tone: 'warn' }, { l: 'دارای مدرک رو به انقضا', v: fnum(rows.filter(r => r.status !== 'قطع همکاری' && ['licenseExpiry','warehouseCardExpiry','safetyCardExpiry','healthCardExpiry'].some(k => r[k] && diffDays(r[k]) <= (+S().alertDays || 30))).length), tone: 'warn' }],
   after(d) { DB.vehicles.forEach(v => { if (d.vehicleId && v.id === d.vehicleId) v.driverId = d.id; else if (v.driverId === d.id) v.driverId = ''; }); if (d.vehicleId) DB.drivers.forEach(o => { if (o.id !== d.id && o.vehicleId === d.vehicleId) o.vehicleId = ''; }); }
 };
 ENT.clients = {
@@ -747,12 +748,12 @@ const miniTbl = (head, rows) => rows.length ? '<div class="tscroll"><table class
 const sgn = n => '<b class="' + (n >= 0 ? 'pos' : 'neg') + '">' + money(n) + '</b>';
 ENT.vehicles.view = v => {
   const ms = DB.missions.filter(m => m.vehicleId === v.id && m.status !== 'لغو شده'), ex = DB.expenses.filter(x => x.vehicleId === v.id);
-  return kvs([['شمارهٔ پلاک', toFa(esc(v.plate))], ['نوع خودرو', esc(v.type)], ['شمارهٔ شاسی', toFa(esc(v.chassis || '—'))], ['شمارهٔ موتور', toFa(esc(v.engine || '—'))], ['ظرفیت تانکر', v.capacity ? fnum(v.capacity) + ' لیتر' : '—'], ['مالک', esc(toFa(v.owner || '—'))], ['راننده', esc(drvName(v.driverId))], ['وضعیت', badge(v.status)], ['پایان بیمه', dateCell(v.insuranceDate)], ['پایان معاینهٔ فنی', dateCell(v.inspectionDate)]]) +
+  return kvs([['شمارهٔ پلاک', toFa(esc(v.plate))], ['نوع خودرو', esc(v.type)], ['شمارهٔ شاسی', toFa(esc(v.chassis || '—'))], ['شمارهٔ موتور', toFa(esc(v.engine || '—'))], ['ظرفیت تانکر', v.capacity ? fnum(v.capacity) + ' لیتر' : '—'], ['مالک', esc(toFa(v.owner || '—'))], ['راننده', esc(drvName(v.driverId))], ['وضعیت', badge(v.status)], ['پایان بیمه', dateCell(v.insuranceDate)], ['پایان معاینهٔ فنی', dateCell(v.inspectionDate)], ['دیپگیری', dateCell(v.trackingExpiry)], ['فعالیت', dateCell(v.activityExpiry)]]) +
     sect('عملکرد خودرو', kvs([['تعداد مأموریت', fnum(ms.length)], ['تناژ حمل‌شده', fdec(sum(ms.filter(m => M_DONE.includes(m.status)), m => num(m.weight)), 1) + ' تن'], ['جمع هزینه‌های ثبت‌شده برای این خودرو', money(sum(ex, x => num(x.amount)))]])) + (v.notes ? sect('توضیحات', '<p>' + esc(toFa(v.notes)) + '</p>') : '');
 };
 ENT.drivers.view = d => {
   const ms = DB.missions.filter(m => m.driverId === d.id && m.status !== 'لغو شده').sort((a, b) => b.date.localeCompare(a.date)), fares = sum(DB.expenses.filter(x => x.driverId === d.id && x.category === 'کرایه رانندگان'), x => num(x.amount));
-  return '<div class="dossier"><div class="avatar">' + ico('user', 34) + '</div><div><h3>' + esc(d.name) + '</h3>' + badge(d.status) + '</div></div>' + kvs([['شمارهٔ تماس', toFa(esc(d.phone || '—'))], ['کد ملی', toFa(esc(d.nationalId || '—'))], ['شمارهٔ گواهینامه', toFa(esc(d.licenseNo || '—'))], ['اعتبار گواهینامه', dateCell(d.licenseExpiry)], ['خودرو', vehPlate(d.vehicleId)]]) +
+  return '<div class="dossier"><div class="avatar">' + ico('user', 34) + '</div><div><h3>' + esc(d.name) + '</h3>' + badge(d.status) + '</div></div>' + kvs([['شمارهٔ تماس', toFa(esc(d.phone || '—'))], ['کد ملی', toFa(esc(d.nationalId || '—'))], ['شمارهٔ گواهینامه', toFa(esc(d.licenseNo || '—'))], ['اعتبار گواهینامه', dateCell(d.licenseExpiry)], ['کارت ورود به انبار', dateCell(d.warehouseCardExpiry)], ['کارت ایمنی', dateCell(d.safetyCardExpiry)], ['کارت سلامت', dateCell(d.healthCardExpiry)], ['خودرو', vehPlate(d.vehicleId)]]) +
     sect('سوابق کاری', kvs([['تعداد مأموریت', fnum(ms.length)], ['تناژ حمل‌شده', fdec(sum(ms.filter(m => M_DONE.includes(m.status)), m => num(m.weight)), 1) + ' تن'], ['کرایهٔ پرداخت‌شده', money(fares)]])) +
     sect('آخرین مأموریت‌ها', miniTbl(['شماره', 'تاریخ', 'مسیر', 'وزن', 'وضعیت'], ms.slice(0, 6).map(m => [toFa(esc(m.number)), toFa(m.date), esc(toFa((m.origin || '') + ' ← ' + (m.destination || ''))), fdec(num(m.weight), 1), badge(m.status)]))) + (d.notes ? sect('توضیحات', '<p>' + esc(toFa(d.notes)) + '</p>') : '');
 };
